@@ -403,7 +403,7 @@ The segmentation module returns contiguous state boundaries with the method, cyc
 
 ### Run One Segmentation Example
 
-Edit the two paths at the top of `segmentation_example.py`:
+Edit the two paths at the top of `segmentation_example.ipynb`:
 
 ```python
 REPO = r"C:\\research\\Heart-and-Lung-Signal-Quality-Estimation"
@@ -413,7 +413,7 @@ PCG = r"C:\\research\\pcg\\10034_PV.wav"
 Then run:
 
 ```bash
-python segmentation_example.py
+python segmentation_example.ipynb
 ```
 
 The script creates:
