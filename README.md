@@ -1,6 +1,6 @@
-# PCG Feature Extraction
+# PCG Feature Extraction and Cardiac-Cycle Segmentation
 
-A Python-based workflow for extracting handcrafted and signal-quality features from phonocardiogram (PCG) recordings using the MATLAB feature extraction framework provided in the **Heart-and-Lung-Signal-Quality-Estimation** repository.
+A Python workflow for extracting handcrafted and signal-quality features and exposing cardiac-cycle segmentation from phonocardiogram (PCG) recordings using the MATLAB framework provided in the **Heart-and-Lung-Signal-Quality-Estimation** repository.
 
 This repository provides a Python interface around the original MATLAB feature extraction functions, making it easier to process individual PCG recordings or complete folders of recordings, select specific feature groups, extract all available features, and organize the resulting features for subsequent statistical analysis or machine learning.
 
@@ -123,7 +123,7 @@ jupyter
 Install them using:
 
 ```bash
-pip install numpy pandas soundfile jupyter
+pip install numpy pandas scipy matplotlib soundfile jupyter
 ```
 
 ### MATLAB
@@ -382,6 +382,86 @@ with PCGFeatureExtractor(REPO) as extractor:
 ```
 
 Each WAV recording is processed independently and represented by its own feature vector.
+
+---
+
+
+## PCG Cardiac-Cycle Segmentation
+
+The repository also exposes the cardiac-cycle segmentation already implemented in the original MATLAB repository. The Python wrapper does not introduce a new segmentation algorithm. It calls the original Springer and Schmidt implementations so the segmentation is consistent with the MATLAB SQI calculations.
+
+The four states are:
+
+| State | Cardiac phase |
+|---:|---|
+| 1 | S1 |
+| 2 | Systole |
+| 3 | S2 |
+| 4 | Diastole |
+
+The segmentation module returns contiguous state boundaries with the method, cycle number, state, start/end samples, start/end times and duration. Batch output also contains the patient ID, auscultation location and filename.
+
+### Run One Segmentation Example
+
+Edit the two paths at the top of `segmentation_example.py`:
+
+```python
+REPO = r"C:\\research\\Heart-and-Lung-Signal-Quality-Estimation"
+PCG = r"C:\\research\\pcg\\10034_PV.wav"
+```
+
+Then run:
+
+```bash
+python segmentation_example.py
+```
+
+The script creates:
+
+```text
+segmentation_output/
+├── segmentation_boundaries.csv
+├── springer_segmentation.png
+└── schmidt_segmentation.png
+```
+
+The PNG files overlay the state regions on the PCG waveform for visual inspection. By default the first 8 seconds are displayed.
+
+### Run Segmentation Together With the Single-Sample Example
+
+In `single_sample.py`, set:
+
+```python
+RUN_SEGMENTATION = True
+```
+
+Then run:
+
+```bash
+python single_sample.py
+```
+
+This keeps the existing feature extraction and additionally produces the segmentation CSV and example plots.
+
+### Batch Segmentation
+
+In `multiple_samples.py`, batch segmentation is disabled by default because it can take additional time. To enable it, set:
+
+```python
+RUN_SEGMENTATION = True
+```
+
+Then run:
+
+```bash
+python multiple_samples.py
+```
+
+The segmentation boundaries are saved to `segmentation_boundaries.csv`. Each WAV file remains recording-level and the filename convention is used to retain patient ID and auscultation location.
+
+### Segmentation and SQI Features
+
+`pcg_features.py` remains responsible for the numerical handcrafted and SQI features returned by `get_all_SQIs.m`, including segmentation-derived SQI fields already present in the MATLAB table. `pcg_segmentation.py` is intentionally separate and only exposes the actual Springer and Schmidt state sequences and their boundaries. This avoids calculating the same SQI features twice.
 
 ---
 

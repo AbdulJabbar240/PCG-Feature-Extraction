@@ -3,36 +3,34 @@ from pathlib import Path
 import pandas as pd
 
 from pcg_features import PCGFeatureExtractor
+from pcg_segmentation import PCGSegmentationExtractor
 
 
 # ============================================================
 # USER SETTINGS
 # ============================================================
 
-# Original MATLAB repository
 REPO = r"C:\research\Heart-and-Lung-Signal-Quality-Estimation"
-
-# Folder containing PCG WAV recordings
 FOLDER = r"C:\research\pcg"
 
-# Temporary recording-level output
 TEMP_OUTPUT = "pcg_features_temp.csv"
-
-# Final output
 OUTPUT = "pcg_features_with_patient_id.csv"
+SEGMENTATION_OUTPUT = "segmentation_boundaries.csv"
+
+# Set True if you also want segmentation boundaries for every WAV file.
+RUN_SEGMENTATION = False
 
 
 # ============================================================
 # FEATURE SELECTION
 # ============================================================
 
-# Select the feature groups you want
 selected_features = [
     "audio_var",
     "audio_zcr",
     "audio_skew",
     "power_freq_centroid",
-    "power_hn"
+    "power_hn",
 ]
 
 # To extract ALL available feature groups:
@@ -44,13 +42,10 @@ selected_features = [
 # ============================================================
 
 with PCGFeatureExtractor(REPO) as extractor:
-
     print("\nAvailable feature groups:")
     print("=" * 60)
 
-    for i, name in enumerate(
-        extractor.available_features(), 1
-    ):
+    for i, name in enumerate(extractor.available_features(), 1):
         print(f"{i:3d}. {name}")
 
     print("\nStarting feature extraction...")
@@ -60,47 +55,17 @@ with PCGFeatureExtractor(REPO) as extractor:
         folder_path=FOLDER,
         selected_features=selected_features,
         output_csv=TEMP_OUTPUT,
-        recursive=True
+        recursive=True,
     )
 
 
 # ============================================================
-# LOAD EXTRACTED FEATURES
+# ADD PATIENT ID AND AUSCULTATION LOCATION
 # ============================================================
 
 df = pd.read_csv(TEMP_OUTPUT)
 
-
-# ============================================================
-# PATIENT ID
-# ============================================================
-
-# First five characters of filename are the patient ID.
-#
-# Example:
-# 10034_AV.wav
-# 10034_MV.wav
-# 10034_PV.wav
-#
-# All become patient ID 10034.
-
-df["patient_id"] = (
-    df["filename"]
-    .astype(str)
-    .str[:5]
-)
-
-
-# ============================================================
-# RECORDING / AUSCULTATION LOCATION
-# ============================================================
-
-# Example:
-#
-# 10034_AV.wav -> AV
-# 10034_MV.wav -> MV
-# 10034_PV.wav -> PV
-# 10034_TV.wav -> TV
+df["patient_id"] = df["filename"].astype(str).str[:5]
 
 df["location"] = (
     df["filename"]
@@ -110,88 +75,39 @@ df["location"] = (
     .str[-1]
 )
 
+first_columns = ["patient_id", "location", "filename"]
+remaining_columns = [c for c in df.columns if c not in first_columns]
+df = df[first_columns + remaining_columns]
 
-# ============================================================
-# REORDER COLUMNS
-# ============================================================
-
-first_columns = [
-    "patient_id",
-    "location",
-    "filename"
-]
-
-remaining_columns = [
-    column
-    for column in df.columns
-    if column not in first_columns
-]
-
-df = df[
-    first_columns + remaining_columns
-]
+df.to_csv(OUTPUT, index=False)
 
 
 # ============================================================
-# SAVE FINAL FEATURE DATASET
-# ============================================================
-
-df.to_csv(
-    OUTPUT,
-    index=False
-)
-
-
-# ============================================================
-# DATASET SUMMARY
+# SUMMARY
 # ============================================================
 
 print("\nFeature extraction completed.")
 print("=" * 60)
-
-print(
-    f"Total recordings: {len(df)}"
-)
-
-print(
-    f"Total patients: "
-    f"{df['patient_id'].nunique()}"
-)
-
-print(
-    f"Total columns: {df.shape[1]}"
-)
+print(f"Total recordings: {len(df)}")
+print(f"Total patients: {df['patient_id'].nunique()}")
+print(f"Total columns: {df.shape[1]}")
+print(f"Results saved to: {OUTPUT}")
 
 
-print("\nRecordings per patient:")
-print("=" * 60)
+# ============================================================
+# OPTIONAL BATCH SEGMENTATION
+# ============================================================
 
-recordings_per_patient = (
-    df.groupby("patient_id")
-    .size()
-    .sort_index()
-)
+if RUN_SEGMENTATION:
+    print("\nStarting PCG segmentation...")
+    print("=" * 60)
 
-print(recordings_per_patient)
-
-
-print("\nRecordings by location:")
-print("=" * 60)
-
-print(
-    df["location"].value_counts()
-)
-
-
-print("\nFinal dataset:")
-print("=" * 60)
-
-print(df.head())
-
-
-print(
-    f"\nResults saved to: {OUTPUT}"
-)
+    with PCGSegmentationExtractor(REPO) as segmenter:
+        segmenter.extract_batch(
+            FOLDER,
+            output_csv=SEGMENTATION_OUTPUT,
+            recursive=True,
+        )
 
 
 # ============================================================
@@ -199,6 +115,5 @@ print(
 # ============================================================
 
 temp_file = Path(TEMP_OUTPUT)
-
 if temp_file.exists():
     temp_file.unlink()
