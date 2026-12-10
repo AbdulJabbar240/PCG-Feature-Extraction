@@ -20,6 +20,14 @@ from scipy.io import wavfile
 
 STATE_NAMES = {1: "S1", 2: "Systole", 3: "S2", 4: "Diastole"}
 
+# Consistent colours for the four cardiac-cycle states.
+STATE_COLORS = {
+    1: "tab:red",
+    2: "tab:orange",
+    3: "tab:blue",
+    4: "tab:green",
+}
+
 
 class PCGSegmentationExtractor:
     def __init__(self, repo_path):
@@ -194,34 +202,51 @@ class PCGSegmentationExtractor:
                 writer.writerow(item)
 
     def plot_single(self, wav_path, output_png="segmentation_example.png",
-                    method="Springer", max_seconds=8):
+                    method="Springer", start_time=0.0, end_time=8.0):
         import matplotlib.pyplot as plt
+        from matplotlib.patches import Patch
 
         original_fs, samples = wavfile.read(str(wav_path))
         result = self.extract_array(samples, int(original_fs))
 
         x = self._prepare_audio(samples)
-        duration = min(float(max_seconds), len(x) / float(original_fs))
-        n = int(duration * original_fs)
-        t = np.arange(n) / float(original_fs)
-        y = x[:n]
+        recording_duration = len(x) / float(original_fs)
+
+        start_time = max(0.0, float(start_time))
+        if end_time is None:
+            end_time = recording_duration
+        else:
+            end_time = min(float(end_time), recording_duration)
+
+        if end_time <= start_time:
+            raise ValueError("end_time must be greater than start_time.")
+
+        start_sample = int(start_time * original_fs)
+        end_sample = int(end_time * original_fs)
+        t = np.arange(start_sample, end_sample) / float(original_fs)
+        y = x[start_sample:end_sample]
 
         method_name = method.capitalize()
         rows = [
             r for r in result["segments"]
-            if r["method"] == method_name and r["start_time_sec"] < duration
+            if r["method"] == method_name
+            and r["end_time_sec"] > start_time
+            and r["start_time_sec"] < end_time
         ]
 
         fig, ax = plt.subplots(figsize=(14, 5))
-        ax.plot(t, y, linewidth=0.8)
+        ax.plot(t, y, linewidth=0.9, color="black", label="PCG")
 
         y_min, y_max = ax.get_ylim()
-        label_y = y_max - 0.08 * (y_max - y_min)
+        label_y = y_max - 0.06 * (y_max - y_min)
 
         for row in rows:
-            start = row["start_time_sec"]
-            end = min(row["end_time_sec"], duration)
-            ax.axvspan(start, end, alpha=0.12)
+            start = max(row["start_time_sec"], start_time)
+            end = min(row["end_time_sec"], end_time)
+            state = row["state"]
+            color = STATE_COLORS.get(state, "gray")
+
+            ax.axvspan(start, end, color=color, alpha=0.20)
             if end > start:
                 ax.text(
                     (start + end) / 2,
@@ -233,13 +258,21 @@ class PCGSegmentationExtractor:
                     rotation=90,
                 )
 
+        legend_handles = [
+            Patch(facecolor=STATE_COLORS[state], alpha=0.35,
+                  label=STATE_NAMES[state])
+            for state in (1, 2, 3, 4)
+        ]
+        ax.legend(handles=legend_handles, loc="upper right", ncol=4)
+
         ax.set_title(
             f"{method_name} PCG Segmentation | "
+            f"{start_time:.2f}-{end_time:.2f} s | "
             f"HR = {result['heart_rate']:.1f} bpm"
         )
         ax.set_xlabel("Time (s)")
         ax.set_ylabel("Amplitude")
-        ax.set_xlim(0, duration)
+        ax.set_xlim(start_time, end_time)
         fig.tight_layout()
         fig.savefig(output_png, dpi=300, bbox_inches="tight")
         plt.close(fig)
